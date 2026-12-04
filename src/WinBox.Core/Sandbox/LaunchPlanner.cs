@@ -38,7 +38,11 @@ public sealed class LaunchPlanner
     /// <summary>Where Windows keeps a package's private AppData files and registry hive.</summary>
     public string PackageStorage(BoxPackage package) => Path.Combine(_localAppData, "Packages", package.FamilyName);
 
-    public LaunchSpec Plan(LoadedBox box, DateTimeOffset now)
+    /// <summary>Default path under the box's Reports folder for an MXC denial-capture report.</summary>
+    public static string DenialsReportPath(BoxPaths paths, DateTimeOffset now) =>
+        Path.Combine(paths.Reports, $"denials-{now:yyyyMMdd-HHmmss}");
+
+    public LaunchSpec Plan(LoadedBox box, DateTimeOffset now, bool captureDenials = false)
     {
         var paths = box.Paths;
         var exe = Path.GetFullPath(Path.Combine(paths.App, box.Config.Entry));
@@ -97,7 +101,10 @@ public sealed class LaunchPlanner
                 ["APPDATA"] = paths.Roaming,
             },
             AllowNetwork = box.Config.AllowsNetwork,
-            DenialsOutputPath = Path.Combine(paths.Reports, $"denials-{now:yyyyMMdd-HHmmss}"),
+            // Denial capture starts MXC's learning-mode ETW trace, which is diagnostic-only and fails with
+            // E_NOTIMPL on Windows 11 25H2/26H2 build .9974 (StartLearningModeTraceWithOptions). Leave it off
+            // for normal launches so sandboxed apps do not depend on learning-mode tracing.
+            DenialsOutputPath = captureDenials ? DenialsReportPath(paths, now) : null,
         };
     }
 

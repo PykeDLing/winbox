@@ -247,4 +247,19 @@ public sealed class LaunchPlannerTests
 
         Assert.ThrowsExactly<InvalidOperationException>(() => new LaunchPlanner(Personal, LocalAppData).Plan(escaping, DateTimeOffset.Now));
     }
+
+    [TestMethod]
+    public void DenialCaptureIsOffByDefaultAndOptIn()
+    {
+        using var t = new TestBox();
+        var box = t.Create(TestBox.Config());
+        var now = new DateTimeOffset(2026, 12, 4, 15, 30, 0, TimeSpan.Zero);
+        var planner = new LaunchPlanner(Personal, LocalAppData);
+
+        Assert.IsNull(planner.Plan(box, now).DenialsOutputPath);
+
+        var optIn = planner.Plan(box, now, captureDenials: true).DenialsOutputPath;
+        Assert.AreEqual(LaunchPlanner.DenialsReportPath(box.Paths, now), optIn);
+        Assert.IsTrue(optIn!.StartsWith(box.Paths.Reports + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    }
 }

@@ -72,7 +72,7 @@ int Usage()
                 --rw PATH     also grant read-write on PATH (environment variables expanded)
                 --ro PATH     DIAGNOSTICS ONLY: also grant read-only on PATH (measured: a read-only C:\ covers the whole drive)
                 --loopback on let host tools reach the app's 127.0.0.1 ports (e.g. DevTools)
-                --capture allow  DIAGNOSTICS ONLY: allow and record would-be-denied accesses
+                --capture MODE   DIAGNOSTICS ONLY: record denied accesses ("block" enforces, "allow" permits and records)
                 --direct on   DIAGNOSTICS ONLY: skip the package; AppData/HKCU writes are then denied
                 --exe PATH    DIAGNOSTICS ONLY: run PATH (with only the --arg values) instead of the app
                 --container N ask MXC for a fixed sandbox name (ignored by the BaseContainer tier)
@@ -245,6 +245,7 @@ async Task<int> Run(string key, string[] options)
     var environment = new Dictionary<string, string>();
     var extraArgs = new List<string>();
     var loopback = false;
+    var captureDenials = false;
     var permissive = false;
     var direct = false;
     string? containerName = null;
@@ -260,7 +261,15 @@ async Task<int> Run(string key, string[] options)
             case "--cap": capabilities.Add(value); break;
             case "--arg": extraArgs.Add(value); break;
             case "--loopback": loopback = value is "on" or "true"; break;
-            case "--capture": permissive = value == "allow"; break;
+            case "--capture":
+                switch (value)
+                {
+                    case "off": captureDenials = false; permissive = false; break;
+                    case "block" or "on": captureDenials = true; permissive = false; break;
+                    case "allow": captureDenials = true; permissive = true; break;
+                    default: throw new ArgumentException($"unknown capture mode {value} (expected block, allow, or off)");
+                }
+                break;
             case "--direct": direct = value is "on" or "true"; break;
             case "--container": containerName = value; break;
             case "--exe": executable = value; break;
@@ -281,6 +290,7 @@ async Task<int> Run(string key, string[] options)
         Environment = new Dictionary<string, string>(planned.Environment.Where(e => !environment.ContainsKey(e.Key)).Concat(environment)),
         AllowHostLoopbackIngress = loopback,
         PermissiveCapture = permissive,
+        DenialsOutputPath = captureDenials ? LaunchPlanner.DenialsReportPath(box.Paths, DateTimeOffset.Now) : null,
         ReadWritePaths = [.. planned.ReadWritePaths, .. extraWritable],
         ReadOnlyPaths = [.. planned.ReadOnlyPaths, .. extraReadable],
         ContainerName = containerName ?? planned.ContainerName,
