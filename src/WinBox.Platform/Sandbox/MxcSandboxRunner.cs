@@ -29,6 +29,13 @@ public sealed class MxcSandboxRunner : ISandboxRunner
             },
         };
         containment.Capabilities.AddRange(spec.Capabilities);
+        if (spec.EnumeratePaths.Count > 0 && GetSupport().Capabilities.Contains("FilesystemEnumeratePaths"))
+        {
+            containment.Filesystem = new ProcessContainerFilesystemPolicy
+            {
+                EnumeratePaths = [.. spec.EnumeratePaths],
+            };
+        }
         if (spec.DenialsOutputPath is not null)
             containment.CaptureDenials = new CaptureDenialsPolicy
             {

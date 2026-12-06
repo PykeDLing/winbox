@@ -11,6 +11,13 @@ public sealed record LaunchSpec
 
     /// <summary>Paths the app may not touch even when they sit inside a granted folder.</summary>
     public IReadOnlyList<string> DeniedPaths { get; init; } = [];
+
+    /// <summary>
+    /// Paths the app may stat or enumerate without granting file-content reads (when the host supports
+    /// PSEC fs_enumerate). Used for drive roots such as C:\ so runtimes like Node.js can lstat the root
+    /// without exposing files under it.
+    /// </summary>
+    public IReadOnlyList<string> EnumeratePaths { get; init; } = [];
     /// <summary>Stable sandbox name; null lets MXC pick a new one per run.</summary>
     public string? ContainerName { get; init; }
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();

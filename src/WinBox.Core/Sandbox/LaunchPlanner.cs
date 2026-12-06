@@ -73,6 +73,21 @@ public sealed class LaunchPlanner
         var userAreas = AroundWinBox([.. areas.PersonalFolders, .. areas.DataDrives.SelectMany(d => DriveGrants(d, areas.InstalledPrograms))]);
         List<string> granted = [.. boxGrants, .. userAreas];
 
+        // On Windows BaseContainer hosts without wxc-host-prep metadata ACEs on the system drive root,
+        // statting the drive root (e.g. lstat("C:\\") in Node.js/Electron runtimes) fails with
+        // ERROR_ACCESS_DENIED. Grant enumeration-only access (no file-content reads) on the drive roots
+        // holding the box and package LocalAppData unless already granted read-write.
+        var grantedRoots = granted
+            .Select(Normalize)
+            .Where(IsDriveRoot)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var enumeratePaths = new[] { Path.GetPathRoot(Path.GetFullPath(paths.Root)), Path.GetPathRoot(Path.GetFullPath(_localAppData)) }
+            .Where(r => !string.IsNullOrEmpty(r))
+            .Select(r => r!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(r => !grantedRoots.Contains(Normalize(r)))
+            .ToList();
+
         return new LaunchSpec
         {
             Executable = paths.ShimExecutable,
@@ -86,6 +101,7 @@ public sealed class LaunchPlanner
                 .Concat(ProtectedPrograms(areas, [.. boxGrants, .. userAreas]))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList(),
+            EnumeratePaths = enumeratePaths,
             Environment = new Dictionary<string, string>
             {
                 ["TEMP"] = paths.Tmp,

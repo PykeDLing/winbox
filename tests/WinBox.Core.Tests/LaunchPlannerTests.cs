@@ -262,4 +262,37 @@ public sealed class LaunchPlannerTests
         Assert.AreEqual(LaunchPlanner.DenialsReportPath(box.Paths, now), optIn);
         Assert.IsTrue(optIn!.StartsWith(box.Paths.Reports + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
     }
+
+    [TestMethod]
+    public void DriveRootsForBoxAndLocalAppDataGetEnumerateAccess()
+    {
+        using var t = new TestBox();
+        var box = t.Create(TestBox.Config());
+        var boxDrive = Path.GetPathRoot(Path.GetFullPath(t.Root))!;
+        var otherDrive = boxDrive.Equals(@"D:\", StringComparison.OrdinalIgnoreCase) ? @"E:\" : @"D:\";
+        var localAppData = Path.Combine(otherDrive, "Users", "test", "AppData", "Local");
+
+        var spec = new LaunchPlanner(Personal, localAppData).Plan(box, DateTimeOffset.Now);
+
+        Assert.AreEqual(0, spec.ReadOnlyPaths.Count);
+        CollectionAssert.Contains(spec.EnumeratePaths.ToList(), boxDrive);
+        CollectionAssert.Contains(spec.EnumeratePaths.ToList(), otherDrive);
+    }
+
+    [TestMethod]
+    public void EnumeratePathsSkipsDriveRootsAlreadyGrantedReadWrite()
+    {
+        using var t = new TestBox();
+        var box = t.Create(TestBox.Config());
+        var boxDrive = Path.GetPathRoot(Path.GetFullPath(t.Root))!;
+        var dataDrive = boxDrive.Equals(@"D:\", StringComparison.OrdinalIgnoreCase) ? @"E:\" : @"D:\";
+        var localAppData = Path.Combine(dataDrive, "Users", "test", "AppData", "Local");
+        var areas = new HostAreas(Personal, [dataDrive], []);
+
+        var spec = new LaunchPlanner(() => areas, localAppData).Plan(box, DateTimeOffset.Now);
+
+        CollectionAssert.Contains(spec.ReadWritePaths.ToList(), dataDrive);
+        CollectionAssert.DoesNotContain(spec.EnumeratePaths.ToList(), dataDrive);
+        CollectionAssert.Contains(spec.EnumeratePaths.ToList(), boxDrive);
+    }
 }
